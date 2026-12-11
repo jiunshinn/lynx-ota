@@ -12,7 +12,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/your-org/lynx-ota"
+repository = "https://github.com/jiunshinn/lynx-ota"
 
 [workspace.dependencies]
 lynx-ota-protocol = { path = "crates/lynx-ota-protocol" }
