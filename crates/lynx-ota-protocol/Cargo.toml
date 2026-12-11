@@ -1,0 +1,16 @@
+[package]
+name = "lynx-ota-protocol"
+description = "Wire types, signing and targeting rules shared by the lynx-ota server, CLI and client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+ed25519-dalek.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true

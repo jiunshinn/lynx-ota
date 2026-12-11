@@ -1,0 +1,22 @@
+[package]
+name = "lynx-ota-cli"
+description = "Build, sign and publish Lynx bundle releases to a lynx-ota server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lynx-ota"
+path = "src/main.rs"
+
+[dependencies]
+lynx-ota-protocol.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+flate2.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,48 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/lynx-ota-protocol",
+    "crates/lynx-ota-client",
+    "crates/lynx-ota-server",
+    "crates/lynx-ota-cli",
+    "crates/lynx-ota-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/your-org/lynx-ota"
+
+[workspace.dependencies]
+lynx-ota-protocol = { path = "crates/lynx-ota-protocol" }
+lynx-ota-client = { path = "crates/lynx-ota-client" }
+lynx-ota-cli = { path = "crates/lynx-ota-cli" }
+lynx-ota-server = { path = "crates/lynx-ota-server" }
+
+anyhow = "1"
+base64 = "0.22"
+clap = { version = "4", features = ["derive", "env"] }
+ed25519-dalek = "2"
+flate2 = "1"
+getrandom = "0.2"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = "0.4"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "sync", "signal", "io-util"] }
+ureq = { version = "2", features = ["json"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+# Smaller binaries for the mobile library: build with `--profile mobile`.
+# Panics stay as unwinding so UniFFI can turn them into errors.
+[profile.mobile]
+inherits = "release"
+opt-level = "z"

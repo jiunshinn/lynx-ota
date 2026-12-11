@@ -1,0 +1,25 @@
+[package]
+name = "lynx-ota-ffi"
+description = "Swift and Kotlin bindings (UniFFI) for lynx-ota-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lynx_ota_ffi"
+# staticlib for iOS (XCFramework), cdylib for Android (.so) and bindgen.
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+lynx-ota-client.workspace = true
+lynx-ota-protocol.workspace = true
+thiserror.workspace = true
+uniffi = "0.29"
