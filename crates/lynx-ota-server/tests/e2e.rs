@@ -45,7 +45,13 @@ impl Env {
             format!("http://{addr}")
         });
         let admin = Admin::new(&url, TOKEN);
-        Self { dir, url, key, admin, _rt: rt }
+        Self {
+            dir,
+            url,
+            key,
+            admin,
+            _rt: rt,
+        }
     }
 
     fn client_cfg(&self, device: &str) -> ClientConfig {
@@ -79,11 +85,21 @@ impl Env {
             native_fingerprint: "native-1".into(),
         };
         let (signed, archive) = prepare_release(&spec, &dist, "k1", &self.key).unwrap();
-        self.admin.publish(&signed, &archive, rollout).unwrap().manifest.release_id
+        self.admin
+            .publish(&signed, &archive, rollout)
+            .unwrap()
+            .manifest
+            .release_id
     }
 
     fn failures(&self, id: &str) -> u64 {
-        self.admin.list(Some("demo"), None, None).unwrap().into_iter().find(|r| r.manifest.release_id == id).unwrap().failures
+        self.admin
+            .list(Some("demo"), None, None)
+            .unwrap()
+            .into_iter()
+            .find(|r| r.manifest.release_id == id)
+            .unwrap()
+            .failures
     }
 }
 
@@ -111,14 +127,26 @@ fn full_release_lifecycle() {
 
     // v1: download, then run it on the next launch and confirm.
     let v1 = env.publish("v1", "v1", "3.4", 100);
-    assert_eq!(c.check_for_update().unwrap(), CheckOutcome::Downloaded { release_id: v1.clone() });
-    assert_eq!(c.check_for_update().unwrap(), CheckOutcome::UpToDate, "staged release is reported back");
+    assert_eq!(
+        c.check_for_update().unwrap(),
+        CheckOutcome::Downloaded {
+            release_id: v1.clone()
+        }
+    );
+    assert_eq!(
+        c.check_for_update().unwrap(),
+        CheckOutcome::UpToDate,
+        "staged release is reported back"
+    );
     drop(c);
     let c = OtaClient::new(cfg.clone()).unwrap();
     let b = c.begin_launch().unwrap();
     assert_eq!((b.release_id.as_str(), b.is_trial), (v1.as_str(), true));
     assert_eq!(read(&c.resolve("main.lynx.bundle").unwrap()), "v1");
-    assert_eq!(read(&c.resolve("async/page.lynx.bundle").unwrap()), "v1-lazy");
+    assert_eq!(
+        read(&c.resolve("async/page.lynx.bundle").unwrap()),
+        "v1-lazy"
+    );
     c.confirm_launch().unwrap();
     wait_for(|| env.admin.list(None, None, None).unwrap()[0].successes == 1);
 
@@ -128,7 +156,12 @@ fn full_release_lifecycle() {
 
     // v2 crashes on startup twice, so the third launch rolls back to v1.
     let v2 = env.publish("v2", "v2", "3.4", 100);
-    assert_eq!(c.check_for_update().unwrap(), CheckOutcome::Downloaded { release_id: v2.clone() });
+    assert_eq!(
+        c.check_for_update().unwrap(),
+        CheckOutcome::Downloaded {
+            release_id: v2.clone()
+        }
+    );
     drop(c);
     for _ in 0..2 {
         let c = OtaClient::new(cfg.clone()).unwrap();
@@ -149,21 +182,60 @@ fn full_release_lifecycle() {
     let c2 = OtaClient::new(env.client_cfg("device-b")).unwrap();
     c2.begin_launch();
     c2.report_launch_failure("TypeError").unwrap();
-    wait_for(|| env.admin.list(None, None, None).unwrap().iter().any(|r| r.manifest.release_id == v2 && r.auto_halted));
-    assert_eq!(c.check_for_update().unwrap(), CheckOutcome::UpToDate, "halted v2 is no longer offered");
+    wait_for(|| {
+        env.admin
+            .list(None, None, None)
+            .unwrap()
+            .iter()
+            .any(|r| r.manifest.release_id == v2 && r.auto_halted)
+    });
+    assert_eq!(
+        c.check_for_update().unwrap(),
+        CheckOutcome::UpToDate,
+        "halted v2 is no longer offered"
+    );
 
     // Kill switch on v1. v2 is re-enabled on the server, but it failed on
     // this device, so the device reverts to embedded instead of taking it.
-    env.admin.patch(&v2, &ReleasePatch { disabled: Some(false), ..Default::default() }).unwrap();
-    env.admin.patch(&v1, &ReleasePatch { disabled: Some(true), ..Default::default() }).unwrap();
+    env.admin
+        .patch(
+            &v2,
+            &ReleasePatch {
+                disabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    env.admin
+        .patch(
+            &v1,
+            &ReleasePatch {
+                disabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
     assert_eq!(c.check_for_update().unwrap(), CheckOutcome::RevertScheduled);
     drop(c);
     let c = OtaClient::new(cfg.clone()).unwrap();
     assert_eq!(c.begin_launch(), None);
 
     // Re-enabling v1 restores it from the copy still on disk.
-    env.admin.patch(&v1, &ReleasePatch { disabled: Some(false), ..Default::default() }).unwrap();
-    assert_eq!(c.check_for_update().unwrap(), CheckOutcome::Staged { release_id: v1.clone() });
+    env.admin
+        .patch(
+            &v1,
+            &ReleasePatch {
+                disabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        c.check_for_update().unwrap(),
+        CheckOutcome::Staged {
+            release_id: v1.clone()
+        }
+    );
 }
 
 #[test]
@@ -174,14 +246,24 @@ fn staged_rollout_and_admin_auth() {
     for i in 0..60 {
         let c = OtaClient::new(env.client_cfg(&format!("d{i}"))).unwrap();
         c.begin_launch();
-        if matches!(c.check_for_update().unwrap(), CheckOutcome::Downloaded { .. }) {
+        if matches!(
+            c.check_for_update().unwrap(),
+            CheckOutcome::Downloaded { .. }
+        ) {
             updated += 1;
         }
     }
-    assert!((8..=30).contains(&updated), "30% rollout reached {updated}/60 devices");
+    assert!(
+        (8..=30).contains(&updated),
+        "30% rollout reached {updated}/60 devices"
+    );
 
     let bad = Admin::new(&env.url, "wrong-token-wrong-token");
-    assert!(bad.list(None, None, None).unwrap_err().to_string().contains("401"));
+    assert!(bad
+        .list(None, None, None)
+        .unwrap_err()
+        .to_string()
+        .contains("401"));
     assert!(bad.patch(&id, &ReleasePatch::default()).is_err());
 }
 
@@ -202,12 +284,20 @@ fn server_rejects_unsigned_or_mismatched_uploads() {
 
     // Signed by a key the server doesn't trust.
     let (signed, archive) = prepare_release(&spec, &dist, "k1", &generate_signing_key()).unwrap();
-    let err = env.admin.publish(&signed, &archive, 100).unwrap_err().to_string();
+    let err = env
+        .admin
+        .publish(&signed, &archive, 100)
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("400"), "{err}");
 
     // Valid signature, but the uploaded archive isn't the one it describes.
     let (signed, mut archive) = prepare_release(&spec, &dist, "k1", &env.key).unwrap();
     archive.push(0);
-    let err = env.admin.publish(&signed, &archive, 100).unwrap_err().to_string();
+    let err = env
+        .admin
+        .publish(&signed, &archive, 100)
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("does not match"), "{err}");
 }

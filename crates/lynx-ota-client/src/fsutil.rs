@@ -7,7 +7,9 @@ use flate2::read::GzDecoder;
 /// Writes `bytes` to `path` so readers see either the old or the new file,
 /// never a partial one: write a sibling temp file, fsync, rename, fsync dir.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let dir = path.parent().ok_or_else(|| io::Error::other("path has no parent"))?;
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other("path has no parent"))?;
     let tmp = dir.join(format!(
         ".{}.tmp-{}",
         path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
@@ -50,9 +52,14 @@ pub fn extract_tar_gz(archive: &[u8], dest: &Path, max_bytes: u64) -> io::Result
         let mut entry = entry?;
         let path = entry.path()?.into_owned();
         if path.as_os_str().is_empty()
-            || !path.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+            || !path
+                .components()
+                .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
         {
-            return Err(io::Error::other(format!("unsafe path in archive: {}", path.display())));
+            return Err(io::Error::other(format!(
+                "unsafe path in archive: {}",
+                path.display()
+            )));
         }
         let target = dest.join(&path);
         match entry.header().entry_type() {

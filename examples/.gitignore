@@ -1,0 +1,10 @@
+.local/
+ios/Pods/
+ios/build/
+ios/*.xcworkspace/
+ios/Hello-Lynx/OtaConfig.generated.swift
+android/app/src/main/java/com/lynx/kotlinemptyproject/OtaConfig.generated.kt
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties

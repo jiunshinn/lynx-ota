@@ -84,6 +84,8 @@ pub struct ClientConfig {
 }
 
 impl ClientConfig {
+    // Every argument is required; a builder would only hide that.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         server_url: impl Into<String>,
         app_id: impl Into<String>,
@@ -130,14 +132,20 @@ pub struct ActiveBundle {
 pub enum CheckOutcome {
     UpToDate,
     /// Downloaded, verified and staged for the next launch.
-    Downloaded { release_id: String },
+    Downloaded {
+        release_id: String,
+    },
     /// Already on disk (e.g. a server rollback to the previous release),
     /// staged without downloading.
-    Staged { release_id: String },
+    Staged {
+        release_id: String,
+    },
     /// The next launch uses the bundle embedded in the app.
     RevertScheduled,
     /// The server offered a release that already failed on this device.
-    SkippedBadRelease { release_id: String },
+    SkippedBadRelease {
+        release_id: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,17 +191,24 @@ impl OtaClient {
     pub fn new(cfg: ClientConfig) -> Result<Self> {
         for (name, v) in [("app_id", &cfg.app_id), ("channel", &cfg.channel)] {
             if !is_valid_id(v) {
-                return Err(ClientError::Config(format!("{name} `{v}` must be 1-64 chars of [A-Za-z0-9._-]")));
+                return Err(ClientError::Config(format!(
+                    "{name} `{v}` must be 1-64 chars of [A-Za-z0-9._-]"
+                )));
             }
         }
         if cfg.trusted_keys.is_empty() {
             return Err(ClientError::Config("trusted_keys is empty".into()));
         }
         if version::parse(&cfg.engine_version).is_none() {
-            return Err(ClientError::Config(format!("engine_version `{}` is not a dotted version", cfg.engine_version)));
+            return Err(ClientError::Config(format!(
+                "engine_version `{}` is not a dotted version",
+                cfg.engine_version
+            )));
         }
         if cfg.max_trial_launches == 0 {
-            return Err(ClientError::Config("max_trial_launches must be at least 1".into()));
+            return Err(ClientError::Config(
+                "max_trial_launches must be at least 1".into(),
+            ));
         }
         fs::create_dir_all(cfg.data_dir.join("releases"))?;
         let tmp = cfg.data_dir.join("tmp");
@@ -208,7 +223,14 @@ impl OtaClient {
             .unwrap_or_default();
 
         let agent = ureq::AgentBuilder::new().timeout(cfg.http_timeout).build();
-        Ok(Self { cfg, agent, inner: Mutex::new(Inner { state, ..Default::default() }) })
+        Ok(Self {
+            cfg,
+            agent,
+            inner: Mutex::new(Inner {
+                state,
+                ..Default::default()
+            }),
+        })
     }
 
     /// Chooses the bundle for this process. Call once per app launch, before
@@ -225,7 +247,10 @@ impl OtaClient {
 
         if let Some(p) = st.pending.take() {
             if self.load_bundle(&p, true).is_some() {
-                st.trial = Some(Trial { release_id: p, launches: 0 });
+                st.trial = Some(Trial {
+                    release_id: p,
+                    launches: 0,
+                });
             }
         }
         if let Some(t) = st.trial.as_mut() {
@@ -242,12 +267,22 @@ impl OtaClient {
             push_bad(&mut st, id);
             st.trial = None;
         }
-        if st.current.as_deref().is_some_and(|c| self.load_bundle(c, false).is_none()) {
+        if st
+            .current
+            .as_deref()
+            .is_some_and(|c| self.load_bundle(c, false).is_none())
+        {
             st.current = None;
         }
 
-        let trial = st.trial.as_ref().and_then(|t| self.load_bundle(&t.release_id, true));
-        let current = st.current.as_deref().and_then(|c| self.load_bundle(c, false));
+        let trial = st
+            .trial
+            .as_ref()
+            .and_then(|t| self.load_bundle(&t.release_id, true));
+        let current = st
+            .current
+            .as_deref()
+            .and_then(|c| self.load_bundle(c, false));
 
         // The launch counter must be on disk before a trial bundle loads,
         // otherwise a crash loop would never be detected.
@@ -261,7 +296,11 @@ impl OtaClient {
 
         self.gc();
         if let Some(id) = crashed {
-            self.report_async(id, ReportOutcome::Crash, Some("no first screen after max trial launches".into()));
+            self.report_async(
+                id,
+                ReportOutcome::Crash,
+                Some("no first screen after max trial launches".into()),
+            );
         }
         active
     }
@@ -294,12 +333,17 @@ impl OtaClient {
     pub fn confirm_launch(&self) -> Result<()> {
         let mut g = self.lock();
         g.first_screen_done = true;
-        let Some(active) = g.active.clone() else { return Ok(()) };
+        let Some(active) = g.active.clone() else {
+            return Ok(());
+        };
         if !active.is_trial {
             return Ok(());
         }
         let mut st = g.state.clone();
-        let still_trial = st.trial.as_ref().is_some_and(|t| t.release_id == active.release_id);
+        let still_trial = st
+            .trial
+            .as_ref()
+            .is_some_and(|t| t.release_id == active.release_id);
         if still_trial {
             st.trial = None;
             if st.current.as_deref() != Some(&active.release_id) {
@@ -323,27 +367,44 @@ impl OtaClient {
     /// is discarded and marked bad. Confirmed releases are reported but kept.
     pub fn report_launch_failure(&self, message: &str) -> Result<FailureAction> {
         let mut g = self.lock();
-        let Some(active) = g.active.clone() else { return Ok(FailureAction::Ignored) };
+        let Some(active) = g.active.clone() else {
+            return Ok(FailureAction::Ignored);
+        };
         if g.first_screen_done {
             return Ok(FailureAction::Ignored);
         }
         if !active.is_trial {
             drop(g);
-            self.report_async(active.release_id, ReportOutcome::LoadError, Some(truncate(message)));
+            self.report_async(
+                active.release_id,
+                ReportOutcome::LoadError,
+                Some(truncate(message)),
+            );
             return Ok(FailureAction::Ignored);
         }
         let mut st = g.state.clone();
         push_bad(&mut st, &active.release_id);
-        if st.trial.as_ref().is_some_and(|t| t.release_id == active.release_id) {
+        if st
+            .trial
+            .as_ref()
+            .is_some_and(|t| t.release_id == active.release_id)
+        {
             st.trial = None;
         }
         self.save_state(&st)?;
-        let fallback = st.current.as_deref().and_then(|c| self.load_bundle(c, false));
+        let fallback = st
+            .current
+            .as_deref()
+            .and_then(|c| self.load_bundle(c, false));
         g.state = st;
         g.active = fallback.clone();
         drop(g);
         self.gc();
-        self.report_async(active.release_id, ReportOutcome::LoadError, Some(truncate(message)));
+        self.report_async(
+            active.release_id,
+            ReportOutcome::LoadError,
+            Some(truncate(message)),
+        );
         Ok(FailureAction::Reload(fallback))
     }
 
@@ -392,22 +453,31 @@ impl OtaClient {
                 g.state = st;
                 Ok(CheckOutcome::RevertScheduled)
             }
-            UpdateResponse::Update { manifest, archive_url } => {
+            UpdateResponse::Update {
+                manifest,
+                archive_url,
+            } => {
                 let m = manifest.verify(&self.cfg.trusted_keys)?;
                 self.check_targeting(&m)?;
                 if self.lock().state.bad.contains(&m.release_id) {
-                    return Ok(CheckOutcome::SkippedBadRelease { release_id: m.release_id });
+                    return Ok(CheckOutcome::SkippedBadRelease {
+                        release_id: m.release_id,
+                    });
                 }
                 if reported.as_deref() == Some(&m.release_id) {
                     return Ok(CheckOutcome::UpToDate);
                 }
                 if self.load_bundle(&m.release_id, true).is_some() {
                     self.stage(&m.release_id, None)?;
-                    return Ok(CheckOutcome::Staged { release_id: m.release_id });
+                    return Ok(CheckOutcome::Staged {
+                        release_id: m.release_id,
+                    });
                 }
                 let archive = self.download(&archive_url, &m)?;
                 self.install(&m, &manifest, &archive)?;
-                Ok(CheckOutcome::Downloaded { release_id: m.release_id })
+                Ok(CheckOutcome::Downloaded {
+                    release_id: m.release_id,
+                })
             }
         }
     }
@@ -428,7 +498,10 @@ impl OtaClient {
     }
 
     fn save_state(&self, st: &State) -> io::Result<()> {
-        fsutil::write_atomic(&self.cfg.data_dir.join(STATE_FILE), &serde_json::to_vec_pretty(st)?)
+        fsutil::write_atomic(
+            &self.cfg.data_dir.join(STATE_FILE),
+            &serde_json::to_vec_pretty(st)?,
+        )
     }
 
     fn load_bundle(&self, id: &str, is_trial: bool) -> Option<ActiveBundle> {
@@ -436,14 +509,21 @@ impl OtaClient {
             return None;
         }
         let dir = self.release_dir(id);
-        let signed: SignedManifest = serde_json::from_slice(&fs::read(dir.join(MANIFEST_FILE)).ok()?).ok()?;
+        let signed: SignedManifest =
+            serde_json::from_slice(&fs::read(dir.join(MANIFEST_FILE)).ok()?).ok()?;
         let m = signed.verify(&self.cfg.trusted_keys).ok()?;
         if m.release_id != id || self.check_targeting(&m).is_err() {
             return None;
         }
         let root_dir = dir.join(FILES_DIR);
         let entry_path = root_dir.join(&m.entry);
-        entry_path.is_file().then_some(ActiveBundle { release_id: m.release_id, root_dir, entry_path, entry: m.entry, is_trial })
+        entry_path.is_file().then_some(ActiveBundle {
+            release_id: m.release_id,
+            root_dir,
+            entry_path,
+            entry: m.entry,
+            is_trial,
+        })
     }
 
     /// Rejects signed releases meant for another app, channel, platform or
@@ -451,7 +531,12 @@ impl OtaClient {
     /// be replayed across apps.
     fn check_targeting(&self, m: &Manifest) -> Result<()> {
         let c = &self.cfg;
-        let reject = |what: &str| Err(ClientError::Rejected(format!("{} targets a different {what}", m.release_id)));
+        let reject = |what: &str| {
+            Err(ClientError::Rejected(format!(
+                "{} targets a different {what}",
+                m.release_id
+            )))
+        };
         if m.app_id != c.app_id {
             return reject("app");
         }
@@ -474,16 +559,28 @@ impl OtaClient {
         let url = if archive_url.starts_with("https://") || archive_url.starts_with("http://") {
             archive_url.to_owned()
         } else {
-            format!("{}/{}", self.base_url(), archive_url.trim_start_matches('/'))
+            format!(
+                "{}/{}",
+                self.base_url(),
+                archive_url.trim_start_matches('/')
+            )
         };
         let resp = self.agent.get(&url).call().map_err(http_err)?;
         let mut buf = Vec::with_capacity(m.archive_size.min(64 * 1024 * 1024) as usize);
-        resp.into_reader().take(m.archive_size + 1).read_to_end(&mut buf)?;
+        resp.into_reader()
+            .take(m.archive_size + 1)
+            .read_to_end(&mut buf)?;
         if buf.len() as u64 != m.archive_size {
-            return Err(ClientError::Rejected(format!("archive is {} bytes, manifest says {}", buf.len(), m.archive_size)));
+            return Err(ClientError::Rejected(format!(
+                "archive is {} bytes, manifest says {}",
+                buf.len(),
+                m.archive_size
+            )));
         }
         if sha256_hex(&buf) != m.archive_sha256 {
-            return Err(ClientError::Rejected("archive hash does not match the signed manifest".into()));
+            return Err(ClientError::Rejected(
+                "archive hash does not match the signed manifest".into(),
+            ));
         }
         Ok(buf)
     }
@@ -491,14 +588,24 @@ impl OtaClient {
     /// Unpacks a verified archive next to the releases directory, then moves
     /// it into place with one rename and stages it.
     fn install(&self, m: &Manifest, signed: &SignedManifest, archive: &[u8]) -> Result<()> {
-        let tmp = self.cfg.data_dir.join("tmp").join(format!("{}-{}", m.release_id, fsutil::random_suffix()));
+        let tmp = self.cfg.data_dir.join("tmp").join(format!(
+            "{}-{}",
+            m.release_id,
+            fsutil::random_suffix()
+        ));
         let result = (|| -> Result<()> {
             fs::create_dir_all(tmp.join(FILES_DIR))?;
             fsutil::extract_tar_gz(archive, &tmp.join(FILES_DIR), self.cfg.max_extracted_bytes)?;
             if !tmp.join(FILES_DIR).join(&m.entry).is_file() {
-                return Err(ClientError::Rejected(format!("archive has no entry file `{}`", m.entry)));
+                return Err(ClientError::Rejected(format!(
+                    "archive has no entry file `{}`",
+                    m.entry
+                )));
             }
-            fsutil::write_atomic(&tmp.join(MANIFEST_FILE), &serde_json::to_vec(signed).map_err(io::Error::other)?)?;
+            fsutil::write_atomic(
+                &tmp.join(MANIFEST_FILE),
+                &serde_json::to_vec(signed).map_err(io::Error::other)?,
+            )?;
             self.stage(&m.release_id, Some(&tmp))
         })();
         let _ = fs::remove_dir_all(&tmp);
@@ -541,7 +648,9 @@ impl OtaClient {
         .into_iter()
         .flatten()
         .collect();
-        let Ok(entries) = fs::read_dir(self.cfg.data_dir.join("releases")) else { return };
+        let Ok(entries) = fs::read_dir(self.cfg.data_dir.join("releases")) else {
+            return;
+        };
         for e in entries.flatten() {
             let name = e.file_name();
             if !keep.contains(name.to_string_lossy().as_ref()) {
@@ -555,7 +664,12 @@ impl OtaClient {
     fn report_async(&self, release_id: String, outcome: ReportOutcome, message: Option<String>) {
         let agent = self.agent.clone();
         let url = format!("{}/v1/reports", self.base_url());
-        let report = Report { release_id, device_id: self.cfg.device_id.clone(), outcome, message };
+        let report = Report {
+            release_id,
+            device_id: self.cfg.device_id.clone(),
+            outcome,
+            message,
+        };
         std::thread::spawn(move || {
             let _ = agent.post(&url).send_json(&report);
         });

@@ -21,7 +21,11 @@ pub struct SignedManifest {
 }
 
 impl SignedManifest {
-    pub fn sign(manifest: &Manifest, key_id: &str, key: &SigningKey) -> Result<Self, ProtocolError> {
+    pub fn sign(
+        manifest: &Manifest,
+        key_id: &str,
+        key: &SigningKey,
+    ) -> Result<Self, ProtocolError> {
         manifest.validate()?;
         let payload = serde_json::to_string(manifest)?;
         let signature = key.sign(payload.as_bytes());
@@ -38,7 +42,9 @@ impl SignedManifest {
         let key = keys
             .get(&self.key_id)
             .ok_or_else(|| ProtocolError::UnknownKey(self.key_id.clone()))?;
-        let sig_bytes = B64.decode(&self.signature).map_err(|_| ProtocolError::BadSignature)?;
+        let sig_bytes = B64
+            .decode(&self.signature)
+            .map_err(|_| ProtocolError::BadSignature)?;
         let sig = Signature::from_slice(&sig_bytes).map_err(|_| ProtocolError::BadSignature)?;
         key.verify_strict(self.payload.as_bytes(), &sig)
             .map_err(|_| ProtocolError::BadSignature)?;
@@ -62,7 +68,11 @@ impl TrustedKeys {
         self.0.insert(key_id.into(), key);
     }
 
-    pub fn insert_base64(&mut self, key_id: impl Into<String>, public_key_b64: &str) -> Result<(), ProtocolError> {
+    pub fn insert_base64(
+        &mut self,
+        key_id: impl Into<String>,
+        public_key_b64: &str,
+    ) -> Result<(), ProtocolError> {
         self.insert(key_id, decode_public_key(public_key_b64)?);
         Ok(())
     }
@@ -79,9 +89,9 @@ impl TrustedKeys {
     pub fn parse_list(list: &str) -> Result<Self, ProtocolError> {
         let mut keys = Self::new();
         for item in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
-            let (id, key) = item
-                .split_once('=')
-                .ok_or_else(|| ProtocolError::BadKey(format!("expected key_id=BASE64, got `{item}`")))?;
+            let (id, key) = item.split_once('=').ok_or_else(|| {
+                ProtocolError::BadKey(format!("expected key_id=BASE64, got `{item}`"))
+            })?;
             keys.insert_base64(id.trim(), key.trim())?;
         }
         Ok(keys)
@@ -156,7 +166,10 @@ mod tests {
         keys.insert("k1", key.verifying_key());
         let mut signed = SignedManifest::sign(&manifest(), "k1", &key).unwrap();
         signed.payload = signed.payload.replace("native-1", "native-2");
-        assert!(matches!(signed.verify(&keys), Err(ProtocolError::BadSignature)));
+        assert!(matches!(
+            signed.verify(&keys),
+            Err(ProtocolError::BadSignature)
+        ));
     }
 
     #[test]
@@ -166,9 +179,15 @@ mod tests {
         let mut keys = TrustedKeys::new();
         keys.insert("k1", other.verifying_key());
         let signed = SignedManifest::sign(&manifest(), "k1", &key).unwrap();
-        assert!(matches!(signed.verify(&keys), Err(ProtocolError::BadSignature)));
+        assert!(matches!(
+            signed.verify(&keys),
+            Err(ProtocolError::BadSignature)
+        ));
         let signed = SignedManifest::sign(&manifest(), "k2", &key).unwrap();
-        assert!(matches!(signed.verify(&keys), Err(ProtocolError::UnknownKey(_))));
+        assert!(matches!(
+            signed.verify(&keys),
+            Err(ProtocolError::UnknownKey(_))
+        ));
     }
 
     #[test]
@@ -176,7 +195,11 @@ mod tests {
         let key = generate_signing_key();
         let decoded = decode_signing_key(&encode_signing_key(&key)).unwrap();
         assert_eq!(decoded.to_bytes(), key.to_bytes());
-        let list = format!("a={},b={}", encode_public_key(&key.verifying_key()), encode_public_key(&key.verifying_key()));
+        let list = format!(
+            "a={},b={}",
+            encode_public_key(&key.verifying_key()),
+            encode_public_key(&key.verifying_key())
+        );
         let keys = TrustedKeys::parse_list(&list).unwrap();
         assert!(keys.get("a").is_some() && keys.get("b").is_some());
     }

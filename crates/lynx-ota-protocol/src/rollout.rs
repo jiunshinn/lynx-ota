@@ -25,7 +25,9 @@ mod tests {
     fn edges_and_distribution() {
         assert!(!in_rollout("d", "r", 0));
         assert!(in_rollout("d", "r", 100));
-        let hits = (0..10_000).filter(|i| in_rollout(&format!("dev-{i}"), "r1", 25)).count();
+        let hits = (0..10_000)
+            .filter(|i| in_rollout(&format!("dev-{i}"), "r1", 25))
+            .count();
         assert!((2_200..2_800).contains(&hits), "got {hits}");
     }
 }

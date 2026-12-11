@@ -15,13 +15,21 @@ pub fn compare(a: &str, b: &str) -> Option<Ordering> {
     let (a, b) = (parse(a)?, parse(b)?);
     let len = a.len().max(b.len());
     let at = |v: &Vec<u64>, i: usize| v.get(i).copied().unwrap_or(0);
-    Some((0..len).map(|i| at(&a, i).cmp(&at(&b, i))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal))
+    Some(
+        (0..len)
+            .map(|i| at(&a, i).cmp(&at(&b, i)))
+            .find(|o| o.is_ne())
+            .unwrap_or(Ordering::Equal),
+    )
 }
 
 /// True if a device running `engine` can load bundles that need `min_engine`.
 /// Unparseable versions never match.
 pub fn engine_satisfies(engine: &str, min_engine: &str) -> bool {
-    matches!(compare(engine, min_engine), Some(Ordering::Greater | Ordering::Equal))
+    matches!(
+        compare(engine, min_engine),
+        Some(Ordering::Greater | Ordering::Equal)
+    )
 }
 
 #[cfg(test)]

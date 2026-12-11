@@ -26,7 +26,9 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use lynx_ota_protocol::api::{Report, ReportOutcome, ReleasePatch, ReleaseSummary, UpdateQuery, UpdateResponse};
+use lynx_ota_protocol::api::{
+    ReleasePatch, ReleaseSummary, Report, ReportOutcome, UpdateQuery, UpdateResponse,
+};
 use lynx_ota_protocol::{is_valid_id, sha256_hex, Manifest, Platform, SignedManifest, TrustedKeys};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
@@ -82,22 +84,34 @@ struct AppState {
 type Shared = Arc<AppState>;
 
 pub async fn build_app(cfg: Config) -> anyhow::Result<Router> {
-    anyhow::ensure!(cfg.admin_token.len() >= 16, "admin token must be at least 16 characters");
-    anyhow::ensure!(!cfg.trusted_keys.is_empty(), "no trusted public keys configured");
+    anyhow::ensure!(
+        cfg.admin_token.len() >= 16,
+        "admin token must be at least 16 characters"
+    );
+    anyhow::ensure!(
+        !cfg.trusted_keys.is_empty(),
+        "no trusted public keys configured"
+    );
     tokio::fs::create_dir_all(cfg.data_dir.join("releases")).await?;
     tokio::fs::create_dir_all(cfg.data_dir.join("staging")).await?;
     let releases = load_releases(&cfg).await?;
     tracing::info!(count = releases.len(), "loaded releases");
 
     let max = cfg.max_archive_bytes;
-    let state = Arc::new(AppState { cfg, releases: RwLock::new(releases) });
+    let state = Arc::new(AppState {
+        cfg,
+        releases: RwLock::new(releases),
+    });
     Ok(Router::new()
         .route("/healthz", get(|| async { "ok" }))
         .route("/v1/update", get(check_update))
         .route("/v1/reports", post(report))
         .route("/v1/releases", get(list_releases))
         .route("/v1/releases/{id}", axum::routing::patch(patch_release))
-        .route("/v1/releases/{id}/archive", get(download_archive).put(upload_archive))
+        .route(
+            "/v1/releases/{id}/archive",
+            get(download_archive).put(upload_archive),
+        )
         .route("/v1/releases/{id}/manifest", put(publish_manifest))
         .layer(DefaultBodyLimit::max(max))
         .with_state(state))
@@ -112,13 +126,22 @@ async fn load_releases(cfg: &Config) -> anyhow::Result<BTreeMap<String, Release>
             continue;
         }
         let load = async {
-            let signed: SignedManifest = serde_json::from_slice(&tokio::fs::read(e.path().join("manifest.json")).await?)?;
-            let meta: Meta = serde_json::from_slice(&tokio::fs::read(e.path().join("meta.json")).await?)?;
+            let signed: SignedManifest =
+                serde_json::from_slice(&tokio::fs::read(e.path().join("manifest.json")).await?)?;
+            let meta: Meta =
+                serde_json::from_slice(&tokio::fs::read(e.path().join("meta.json")).await?)?;
             // Re-verifying on load means removing a key from the trusted list
             // also withdraws every release signed with it.
             let manifest = signed.verify(&cfg.trusted_keys)?;
-            anyhow::ensure!(manifest.release_id == name, "directory name does not match release_id");
-            anyhow::Ok(Release { manifest, signed, meta })
+            anyhow::ensure!(
+                manifest.release_id == name,
+                "directory name does not match release_id"
+            );
+            anyhow::Ok(Release {
+                manifest,
+                signed,
+                meta,
+            })
         };
         match load.await {
             Ok(r) => {
@@ -170,7 +193,10 @@ fn require_admin(headers: &HeaderMap, cfg: &Config) -> ApiResult<()> {
     if constant_time_eq(given.as_bytes(), cfg.admin_token.as_bytes()) {
         Ok(())
     } else {
-        Err(ApiError(StatusCode::UNAUTHORIZED, "missing or invalid admin token".into()))
+        Err(ApiError(
+            StatusCode::UNAUTHORIZED,
+            "missing or invalid admin token".into(),
+        ))
     }
 }
 
@@ -188,9 +214,15 @@ fn check_id(id: &str) -> ApiResult<()> {
 
 // ---- public endpoints ----
 
-async fn check_update(State(s): State<Shared>, Query(q): Query<UpdateQuery>) -> Json<UpdateResponse> {
+async fn check_update(
+    State(s): State<Shared>,
+    Query(q): Query<UpdateQuery>,
+) -> Json<UpdateResponse> {
     let releases = s.releases.read().await;
-    Json(select::select(releases.values().map(|r| (&r.manifest, &r.signed, &r.meta)), &q))
+    Json(select::select(
+        releases.values().map(|r| (&r.manifest, &r.signed, &r.meta)),
+        &q,
+    ))
 }
 
 async fn download_archive(State(s): State<Shared>, Path(id): Path<String>) -> ApiResult<Response> {
@@ -198,7 +230,14 @@ async fn download_archive(State(s): State<Shared>, Path(id): Path<String>) -> Ap
     if !s.releases.read().await.contains_key(&id) {
         return Err(ApiError::not_found());
     }
-    let bytes = tokio::fs::read(s.cfg.data_dir.join("releases").join(&id).join("archive.tar.gz")).await?;
+    let bytes = tokio::fs::read(
+        s.cfg
+            .data_dir
+            .join("releases")
+            .join(&id)
+            .join("archive.tar.gz"),
+    )
+    .await?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/gzip"),
@@ -247,7 +286,11 @@ async fn upload_archive(
     if s.releases.read().await.contains_key(&id) {
         return Err(ApiError::conflict("release already published"));
     }
-    write_atomic(&s.cfg.data_dir.join("staging").join(format!("{id}.tar.gz")), &body).await?;
+    write_atomic(
+        &s.cfg.data_dir.join("staging").join(format!("{id}.tar.gz")),
+        &body,
+    )
+    .await?;
     Ok(StatusCode::CREATED)
 }
 
@@ -286,23 +329,46 @@ async fn publish_manifest(
     let archive = tokio::fs::read(&staged)
         .await
         .map_err(|_| ApiError::bad_request("upload the archive before the manifest"))?;
-    if archive.len() as u64 != manifest.archive_size || sha256_hex(&archive) != manifest.archive_sha256 {
-        return Err(ApiError::bad_request("staged archive does not match the manifest's size and hash"));
+    if archive.len() as u64 != manifest.archive_size
+        || sha256_hex(&archive) != manifest.archive_sha256
+    {
+        return Err(ApiError::bad_request(
+            "staged archive does not match the manifest's size and hash",
+        ));
     }
 
     let seq = releases.values().map(|r| r.meta.seq).max().unwrap_or(0) + 1;
-    let meta = Meta { seq, rollout_percent: rollout, disabled: false, auto_halted: false, successes: 0, failures: 0 };
+    let meta = Meta {
+        seq,
+        rollout_percent: rollout,
+        disabled: false,
+        auto_halted: false,
+        successes: 0,
+        failures: 0,
+    };
 
     let root = s.cfg.data_dir.join("releases");
     let partial = root.join(format!(".{id}.partial"));
     let _ = tokio::fs::remove_dir_all(&partial).await;
     tokio::fs::create_dir_all(&partial).await?;
     tokio::fs::rename(&staged, partial.join("archive.tar.gz")).await?;
-    write_atomic(&partial.join("manifest.json"), &serde_json::to_vec_pretty(&signed)?).await?;
-    write_atomic(&partial.join("meta.json"), &serde_json::to_vec_pretty(&meta)?).await?;
+    write_atomic(
+        &partial.join("manifest.json"),
+        &serde_json::to_vec_pretty(&signed)?,
+    )
+    .await?;
+    write_atomic(
+        &partial.join("meta.json"),
+        &serde_json::to_vec_pretty(&meta)?,
+    )
+    .await?;
     tokio::fs::rename(&partial, root.join(&id)).await?;
 
-    let rel = Release { manifest, signed, meta };
+    let rel = Release {
+        manifest,
+        signed,
+        meta,
+    };
     let summary = rel.summary();
     tracing::info!(release = %id, app = %rel.manifest.app_id, channel = %rel.manifest.channel,
         platform = %rel.manifest.platform, rollout, "published release");
@@ -330,7 +396,7 @@ async fn list_releases(
         .filter(|r| p.channel.as_ref().is_none_or(|c| &r.manifest.channel == c))
         .filter(|r| p.platform.is_none_or(|pl| r.manifest.platform == pl))
         .collect();
-    list.sort_by(|a, b| b.meta.seq.cmp(&a.meta.seq));
+    list.sort_by_key(|r| std::cmp::Reverse(r.meta.seq));
     Ok(Json(list.into_iter().map(Release::summary).collect()))
 }
 
@@ -364,7 +430,11 @@ async fn patch_release(
 // ---- storage helpers ----
 
 async fn write_meta(data_dir: &FsPath, id: &str, meta: &Meta) -> anyhow::Result<()> {
-    write_atomic(&data_dir.join("releases").join(id).join("meta.json"), &serde_json::to_vec_pretty(meta)?).await
+    write_atomic(
+        &data_dir.join("releases").join(id).join("meta.json"),
+        &serde_json::to_vec_pretty(meta)?,
+    )
+    .await
 }
 
 async fn write_atomic(path: &FsPath, bytes: &[u8]) -> anyhow::Result<()> {

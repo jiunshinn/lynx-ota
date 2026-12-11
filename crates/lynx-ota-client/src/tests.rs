@@ -31,7 +31,11 @@ impl Fixture {
             dir.path().join("ota"),
             keys,
         );
-        Self { _dir: dir, key, cfg }
+        Self {
+            _dir: dir,
+            key,
+            cfg,
+        }
     }
 
     /// Simulates an app process start.
@@ -58,7 +62,10 @@ impl Fixture {
 
     /// Installs a release with the given main bundle contents as pending.
     fn stage(&self, client: &OtaClient, id: &str, body: &str) {
-        let archive = tar_gz(&[("main.lynx.bundle", body.as_bytes()), ("lazy/page.bundle", b"lazy")]);
+        let archive = tar_gz(&[
+            ("main.lynx.bundle", body.as_bytes()),
+            ("lazy/page.bundle", b"lazy"),
+        ]);
         let (m, s) = self.manifest(id, &archive);
         client.install(&m, &s, &archive).unwrap();
     }
@@ -102,7 +109,10 @@ fn trial_is_promoted_after_first_screen() {
     assert_eq!(read_entry(&b), "v1");
     // The iOS sample asks for "main.lynx" and expects ".bundle" appended.
     assert_eq!(c.resolve("main.lynx").unwrap(), b.entry_path);
-    assert_eq!(fs::read_to_string(c.resolve("lazy/page.bundle").unwrap()).unwrap(), "lazy");
+    assert_eq!(
+        fs::read_to_string(c.resolve("lazy/page.bundle").unwrap()).unwrap(),
+        "lazy"
+    );
     assert_eq!(c.resolve("../state.json"), None);
     assert_eq!(c.resolve("https://cdn.example.com/main.lynx.bundle"), None);
     c.confirm_launch().unwrap();
@@ -138,7 +148,10 @@ fn crash_loop_rolls_back_to_current() {
     assert_eq!(b.release_id, "r1");
     assert!(!b.is_trial);
     assert!(c.lock().state.bad.contains(&"r2".to_string()));
-    assert!(!f.cfg.data_dir.join("releases/r2").exists(), "failed release is garbage-collected");
+    assert!(
+        !f.cfg.data_dir.join("releases/r2").exists(),
+        "failed release is garbage-collected"
+    );
 }
 
 #[test]
@@ -156,11 +169,17 @@ fn load_error_before_first_screen_rolls_back_immediately() {
 
     let c = f.launch();
     assert_eq!(c.begin_launch().unwrap().release_id, "r2");
-    match c.report_launch_failure("TypeError: x is undefined").unwrap() {
+    match c
+        .report_launch_failure("TypeError: x is undefined")
+        .unwrap()
+    {
         FailureAction::Reload(Some(b)) => assert_eq!(read_entry(&b), "v1"),
         other => panic!("unexpected {other:?}"),
     }
-    assert_eq!(c.resolve("main.lynx.bundle").unwrap(), f.cfg.data_dir.join("releases/r1/files/main.lynx.bundle"));
+    assert_eq!(
+        c.resolve("main.lynx.bundle").unwrap(),
+        f.cfg.data_dir.join("releases/r1/files/main.lynx.bundle")
+    );
     drop(c);
 
     // r2 is never retried, even if staged again.
@@ -177,7 +196,10 @@ fn first_release_failure_falls_back_to_embedded() {
     drop(c);
     let c = f.launch();
     c.begin_launch();
-    assert_eq!(c.report_launch_failure("boom").unwrap(), FailureAction::Reload(None));
+    assert_eq!(
+        c.report_launch_failure("boom").unwrap(),
+        FailureAction::Reload(None)
+    );
     assert_eq!(c.resolve("main.lynx.bundle"), None);
 }
 
@@ -191,7 +213,10 @@ fn errors_after_first_screen_do_not_roll_back() {
     let c = f.launch();
     c.begin_launch();
     c.confirm_launch().unwrap();
-    assert_eq!(c.report_launch_failure("late error").unwrap(), FailureAction::Ignored);
+    assert_eq!(
+        c.report_launch_failure("late error").unwrap(),
+        FailureAction::Ignored
+    );
     assert_eq!(c.active_bundle().unwrap().release_id, "r1");
 }
 
@@ -220,7 +245,8 @@ fn rejects_path_traversal_and_symlinks() {
     let mut h = tar::Header::new_gnu();
     h.set_entry_type(tar::EntryType::Symlink);
     h.set_size(0);
-    b.append_link(&mut h, "main.lynx.bundle", "/etc/passwd").unwrap();
+    b.append_link(&mut h, "main.lynx.bundle", "/etc/passwd")
+        .unwrap();
     let archive = b.into_inner().unwrap().finish().unwrap();
     let (m, s) = f.manifest("bad2", &archive);
     assert!(c.install(&m, &s, &archive).is_err());
@@ -232,7 +258,10 @@ fn rejects_archive_without_entry() {
     let c = f.launch();
     let archive = tar_gz(&[("other.bundle", b"x")]);
     let (m, s) = f.manifest("r1", &archive);
-    assert!(matches!(c.install(&m, &s, &archive), Err(ClientError::Rejected(_))));
+    assert!(matches!(
+        c.install(&m, &s, &archive),
+        Err(ClientError::Rejected(_))
+    ));
 }
 
 #[test]

@@ -35,7 +35,12 @@ pub struct UpdateQuery {
 
 impl UpdateQuery {
     pub fn skipped(&self) -> impl Iterator<Item = &str> {
-        self.skip_releases.as_deref().unwrap_or("").split(',').map(str::trim).filter(|s| !s.is_empty())
+        self.skip_releases
+            .as_deref()
+            .unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
     }
 }
 
@@ -46,7 +51,10 @@ pub enum UpdateResponse {
     None,
     /// Install this release. `archive_url` is absolute, or a path relative to
     /// the server URL.
-    Update { manifest: SignedManifest, archive_url: String },
+    Update {
+        manifest: SignedManifest,
+        archive_url: String,
+    },
     /// The device's release was disabled and nothing else applies. Go back to
     /// the bundle embedded in the app.
     RevertToEmbedded,

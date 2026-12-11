@@ -9,7 +9,9 @@ use anyhow::{bail, Context, Result};
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use lynx_ota_protocol::api::{ReleasePatch, ReleaseSummary};
-use lynx_ota_protocol::{is_safe_relative_path, sha256_hex, Manifest, Platform, SignedManifest, SigningKey};
+use lynx_ota_protocol::{
+    is_safe_relative_path, sha256_hex, Manifest, Platform, SignedManifest, SigningKey,
+};
 
 /// What a release targets. Everything except the archive itself.
 #[derive(Debug, Clone)]
@@ -56,7 +58,10 @@ fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()> {
         } else if ty.is_dir() {
             collect_files(root, &path, out)?;
         } else if ty.is_file() {
-            let rel = path.strip_prefix(root)?.to_string_lossy().replace('\\', "/");
+            let rel = path
+                .strip_prefix(root)?
+                .to_string_lossy()
+                .replace('\\', "/");
             if !is_safe_relative_path(&rel) {
                 bail!("unsupported file name: {rel}");
             }
@@ -121,7 +126,9 @@ impl Admin {
         Self {
             base: server_url.trim_end_matches('/').to_owned(),
             token: token.to_owned(),
-            agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(300)).build(),
+            agent: ureq::AgentBuilder::new()
+                .timeout(Duration::from_secs(300))
+                .build(),
         }
     }
 
@@ -131,14 +138,25 @@ impl Admin {
 
     /// Uploads the archive, then the manifest. The server only makes the
     /// release visible once the manifest checks out against the archive.
-    pub fn publish(&self, signed: &SignedManifest, archive: &[u8], rollout: u8) -> Result<ReleaseSummary> {
+    pub fn publish(
+        &self,
+        signed: &SignedManifest,
+        archive: &[u8],
+        rollout: u8,
+    ) -> Result<ReleaseSummary> {
         let id = serde_json::from_str::<Manifest>(&signed.payload)?.release_id;
-        self.auth(self.agent.put(&format!("{}/v1/releases/{id}/archive", self.base)))
-            .set("Content-Type", "application/gzip")
-            .send_bytes(archive)
-            .map_err(api_err)?;
+        self.auth(
+            self.agent
+                .put(&format!("{}/v1/releases/{id}/archive", self.base)),
+        )
+        .set("Content-Type", "application/gzip")
+        .send_bytes(archive)
+        .map_err(api_err)?;
         let summary = self
-            .auth(self.agent.put(&format!("{}/v1/releases/{id}/manifest", self.base)))
+            .auth(
+                self.agent
+                    .put(&format!("{}/v1/releases/{id}/manifest", self.base)),
+            )
             .query("rollout", &rollout.to_string())
             .send_json(signed)
             .map_err(api_err)?
@@ -146,7 +164,12 @@ impl Admin {
         Ok(summary)
     }
 
-    pub fn list(&self, app_id: Option<&str>, channel: Option<&str>, platform: Option<Platform>) -> Result<Vec<ReleaseSummary>> {
+    pub fn list(
+        &self,
+        app_id: Option<&str>,
+        channel: Option<&str>,
+        platform: Option<Platform>,
+    ) -> Result<Vec<ReleaseSummary>> {
         let mut req = self.auth(self.agent.get(&format!("{}/v1/releases", self.base)));
         if let Some(a) = app_id {
             req = req.query("app_id", a);
@@ -162,7 +185,10 @@ impl Admin {
 
     pub fn patch(&self, release_id: &str, patch: &ReleasePatch) -> Result<ReleaseSummary> {
         Ok(self
-            .auth(self.agent.request("PATCH", &format!("{}/v1/releases/{release_id}", self.base)))
+            .auth(
+                self.agent
+                    .request("PATCH", &format!("{}/v1/releases/{release_id}", self.base)),
+            )
             .send_json(patch)
             .map_err(api_err)?
             .into_json()?)
@@ -198,7 +224,9 @@ mod tests {
         };
         let id = |p| {
             let (s, _) = prepare_release(&spec(p), dir.path(), "k", &key).unwrap();
-            serde_json::from_str::<Manifest>(&s.payload).unwrap().release_id
+            serde_json::from_str::<Manifest>(&s.payload)
+                .unwrap()
+                .release_id
         };
         assert_ne!(id(Platform::Ios), id(Platform::Android));
     }

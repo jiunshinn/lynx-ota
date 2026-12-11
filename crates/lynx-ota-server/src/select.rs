@@ -30,10 +30,11 @@ pub(crate) fn select<'a>(
                 && !meta.auto_halted
         })
         .collect();
-    eligible.sort_by(|a, b| b.2.seq.cmp(&a.2.seq));
+    eligible.sort_by_key(|r| std::cmp::Reverse(r.2.seq));
 
     let pick = eligible.into_iter().find(|(m, _, meta)| {
-        Some(m.release_id.as_str()) == current || rollout::in_rollout(&q.device_id, &m.release_id, meta.rollout_percent)
+        Some(m.release_id.as_str()) == current
+            || rollout::in_rollout(&q.device_id, &m.release_id, meta.rollout_percent)
     });
 
     match (pick, current) {
@@ -70,7 +71,14 @@ mod tests {
             created_at: seq,
         };
         let s = SignedManifest::sign(&m, "k", &generate_signing_key()).unwrap();
-        let meta = Meta { seq, rollout_percent: 100, disabled: false, auto_halted: false, successes: 0, failures: 0 };
+        let meta = Meta {
+            seq,
+            rollout_percent: 100,
+            disabled: false,
+            auto_halted: false,
+            successes: 0,
+            failures: 0,
+        };
         (m, s, meta)
     }
 
@@ -89,9 +97,11 @@ mod tests {
 
     fn picked(rels: &[(Manifest, SignedManifest, Meta)], q: &UpdateQuery) -> Option<String> {
         match select(rels.iter().map(|(a, b, c)| (a, b, c)), q) {
-            UpdateResponse::Update { manifest, .. } => {
-                Some(serde_json::from_str::<Manifest>(&manifest.payload).unwrap().release_id)
-            }
+            UpdateResponse::Update { manifest, .. } => Some(
+                serde_json::from_str::<Manifest>(&manifest.payload)
+                    .unwrap()
+                    .release_id,
+            ),
             UpdateResponse::None => None,
             UpdateResponse::RevertToEmbedded => Some("<embedded>".into()),
         }
@@ -99,7 +109,12 @@ mod tests {
 
     #[test]
     fn newest_compatible_wins() {
-        let rels = vec![rel("a", 1, "3.0", "fp1"), rel("b", 2, "3.4", "fp1"), rel("c", 3, "3.9", "fp1"), rel("d", 4, "3.0", "fp2")];
+        let rels = vec![
+            rel("a", 1, "3.0", "fp1"),
+            rel("b", 2, "3.4", "fp1"),
+            rel("c", 3, "3.9", "fp1"),
+            rel("d", 4, "3.0", "fp2"),
+        ];
         assert_eq!(picked(&rels, &query(None)).as_deref(), Some("b"));
         assert_eq!(picked(&rels, &query(Some("b"))), None);
     }
@@ -110,13 +125,20 @@ mod tests {
         rels[1].2.disabled = true;
         assert_eq!(picked(&rels, &query(Some("b"))).as_deref(), Some("a"));
         rels[0].2.auto_halted = true;
-        assert_eq!(picked(&rels, &query(Some("b"))).as_deref(), Some("<embedded>"));
+        assert_eq!(
+            picked(&rels, &query(Some("b"))).as_deref(),
+            Some("<embedded>")
+        );
         assert_eq!(picked(&rels, &query(None)), None);
     }
 
     #[test]
     fn kill_switch_falls_back_past_releases_that_failed_on_the_device() {
-        let mut rels = vec![rel("a", 1, "3.0", "fp1"), rel("bad", 2, "3.0", "fp1"), rel("c", 3, "3.0", "fp1")];
+        let mut rels = vec![
+            rel("a", 1, "3.0", "fp1"),
+            rel("bad", 2, "3.0", "fp1"),
+            rel("c", 3, "3.0", "fp1"),
+        ];
         rels[2].2.disabled = true;
         let mut q = query(Some("c"));
         assert_eq!(picked(&rels, &q).as_deref(), Some("bad"));

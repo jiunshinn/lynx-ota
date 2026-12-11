@@ -105,7 +105,9 @@ impl From<client::CheckOutcome> for OtaCheckResult {
 pub enum OtaFailureAction {
     Ignored,
     /// Reload the LynxView. `bundle` is `None` for the embedded bundle.
-    Reload { bundle: Option<OtaBundle> },
+    Reload {
+        bundle: Option<OtaBundle>,
+    },
 }
 
 #[derive(uniffi::Object)]
@@ -118,7 +120,8 @@ impl LynxOta {
         let platform = config.platform.parse().map_err(OtaError::Config)?;
         let mut keys = TrustedKeys::new();
         for (id, key) in &config.trusted_keys {
-            keys.insert_base64(id.clone(), key).map_err(|e| OtaError::Config(e.to_string()))?;
+            keys.insert_base64(id.clone(), key)
+                .map_err(|e| OtaError::Config(e.to_string()))?;
         }
         let mut cfg = client::ClientConfig::new(
             config.server_url,
@@ -147,7 +150,9 @@ impl LynxOta {
 
     /// File path for a template URL, or `None` to use the embedded bundle.
     pub fn resolve(&self, url: String) -> Option<String> {
-        self.0.resolve(&url).map(|p| p.to_string_lossy().into_owned())
+        self.0
+            .resolve(&url)
+            .map(|p| p.to_string_lossy().into_owned())
     }
 
     /// From Lynx's first-screen callback.
@@ -159,7 +164,9 @@ impl LynxOta {
     pub fn report_launch_failure(&self, message: String) -> Result<OtaFailureAction, OtaError> {
         Ok(match self.0.report_launch_failure(&message)? {
             client::FailureAction::Ignored => OtaFailureAction::Ignored,
-            client::FailureAction::Reload(b) => OtaFailureAction::Reload { bundle: b.map(Into::into) },
+            client::FailureAction::Reload(b) => OtaFailureAction::Reload {
+                bundle: b.map(Into::into),
+            },
         })
     }
 

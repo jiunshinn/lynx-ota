@@ -57,7 +57,9 @@ impl std::str::FromStr for Platform {
             "ios" => Ok(Platform::Ios),
             "android" => Ok(Platform::Android),
             "harmony" => Ok(Platform::Harmony),
-            other => Err(format!("unknown platform `{other}` (expected ios, android or harmony)")),
+            other => Err(format!(
+                "unknown platform `{other}` (expected ios, android or harmony)"
+            )),
         }
     }
 }
@@ -95,18 +97,29 @@ impl Manifest {
     pub fn validate(&self) -> Result<(), ProtocolError> {
         let bad = |m: String| Err(ProtocolError::InvalidManifest(m));
         if !is_valid_id(&self.release_id) {
-            return bad(format!("release_id `{}` must be 1-64 chars of [A-Za-z0-9._-]", self.release_id));
+            return bad(format!(
+                "release_id `{}` must be 1-64 chars of [A-Za-z0-9._-]",
+                self.release_id
+            ));
         }
         for (name, value) in [("app_id", &self.app_id), ("channel", &self.channel)] {
             if !is_valid_id(value) {
-                return bad(format!("{name} `{value}` must be 1-64 chars of [A-Za-z0-9._-]"));
+                return bad(format!(
+                    "{name} `{value}` must be 1-64 chars of [A-Za-z0-9._-]"
+                ));
             }
         }
         if !is_safe_relative_path(&self.entry) {
-            return bad(format!("entry `{}` must be a relative path inside the archive", self.entry));
+            return bad(format!(
+                "entry `{}` must be a relative path inside the archive",
+                self.entry
+            ));
         }
         if version::parse(&self.min_engine_version).is_none() {
-            return bad(format!("min_engine_version `{}` is not a dotted version", self.min_engine_version));
+            return bad(format!(
+                "min_engine_version `{}` is not a dotted version",
+                self.min_engine_version
+            ));
         }
         if self.native_fingerprint.is_empty() || self.native_fingerprint.len() > 256 {
             return bad("native_fingerprint must be 1-256 chars".into());
@@ -125,7 +138,8 @@ pub fn is_valid_id(s: &str) -> bool {
         && s.len() <= 64
         && s != "."
         && s != ".."
-        && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 /// A `/`-separated relative path with no empty, `.` or `..` segments.
@@ -134,7 +148,8 @@ pub fn is_safe_relative_path(p: &str) -> bool {
         && !p.starts_with('/')
         && !p.contains('\\')
         && !p.contains('\0')
-        && p.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+        && p.split('/')
+            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
 
 pub fn sha256_hex(bytes: &[u8]) -> String {

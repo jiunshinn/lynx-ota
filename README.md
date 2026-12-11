@@ -1,5 +1,7 @@
 # lynx-ota
 
+[![CI](https://github.com/jiunshinn/lynx-ota/actions/workflows/ci.yml/badge.svg)](https://github.com/jiunshinn/lynx-ota/actions/workflows/ci.yml)
+
 Self-hosted over-the-air updates for [Lynx](https://lynxjs.org) apps, written in Rust.
 
 Ship new Lynx bundles (main bundle, lazy bundles, assets) to installed apps without an app store release. Releases are signed, tried on a trial launch first, and rolled back automatically if they crash or fail before their first screen.
@@ -19,6 +21,7 @@ Ship new Lynx bundles (main bundle, lazy bundles, assets) to installed apps with
 | `crates/lynx-ota-ffi` | UniFFI bindings of the client for Swift and Kotlin |
 | `native/ios/LynxOtaKit` | `LynxTemplateProvider` and `LynxViewLifecycle` glue (Swift) |
 | `native/android` | `AbsTemplateProvider` and `LynxViewClient` glue (Kotlin) |
+| `examples/` | iOS and Android apps plus ReactLynx and Vue Lynx test bundles ([guide](examples/README.md)) |
 
 ## UI frameworks
 
@@ -158,11 +161,13 @@ Apps accept any key in their `trustedKeys`. To rotate: ship an app build that tr
 cargo test --workspace
 ```
 
+CI runs rustfmt, clippy and the tests, builds the iOS XCFramework and the Android libraries, compiles both example apps against the real Lynx SDKs, and builds the example bundles.
+
 `crates/lynx-ota-server/tests/e2e.rs` runs the real server and drives the CLI and client libraries through a full lifecycle: publish, download, trial, confirm, engine-version filtering, crash-loop rollback, auto-halt across devices, kill switch, revert to embedded and restore from disk. It also covers staged rollout distribution, admin auth, and rejection of untrusted signatures and mismatched archives.
 
 ## Device testing
 
-Tested on an iOS 26.5 Simulator (iPhone 17) and an Android 17 Emulator (Pixel Fold), with Lynx 4.1.0 and the [official integration demo apps](https://github.com/lynx-family/integrating-lynx-demo-projects):
+Tested on an iOS 26.5 Simulator (iPhone 17) and an Android 17 Emulator (Pixel Fold) with Lynx 4.1.0, using the apps in [`examples/`](examples/README.md). You can repeat every scenario below with them.
 
 | Scenario | iOS | Android |
 |---|---|---|
@@ -186,4 +191,4 @@ Tested on an iOS 26.5 Simulator (iPhone 17) and an Android 17 Emulator (Pixel Fo
 
 ## License
 
-MIT OR Apache-2.0.
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option. The example host apps are based on [lynx-family/integrating-lynx-demo-projects](https://github.com/lynx-family/integrating-lynx-demo-projects) (Apache-2.0).

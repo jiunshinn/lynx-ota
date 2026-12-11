@@ -6,7 +6,9 @@ use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand};
 use lynx_ota_cli::{prepare_release, Admin, ReleaseSpec};
 use lynx_ota_protocol::api::{ReleasePatch, ReleaseSummary};
-use lynx_ota_protocol::signing::{decode_signing_key, encode_public_key, encode_signing_key, generate_signing_key};
+use lynx_ota_protocol::signing::{
+    decode_signing_key, encode_public_key, encode_signing_key, generate_signing_key,
+};
 use lynx_ota_protocol::{is_valid_id, Platform};
 
 /// Build, sign and publish over-the-air releases of Lynx bundles.
@@ -113,26 +115,59 @@ fn main() -> Result<()> {
     match Cli::parse().cmd {
         Cmd::Keygen { key_id, out_dir } => keygen(&key_id, &out_dir),
         Cmd::Release(a) => release(a),
-        Cmd::List { server, app_id, channel, platform } => {
-            let list = Admin::new(&server.server, &server.token).list(app_id.as_deref(), channel.as_deref(), platform)?;
-            println!("{:<26} {:<10} {:<8} {:>7} {:>8} {:>6} {:>6}  status", "release", "channel", "platform", "engine", "rollout", "ok", "fail");
+        Cmd::List {
+            server,
+            app_id,
+            channel,
+            platform,
+        } => {
+            let list = Admin::new(&server.server, &server.token).list(
+                app_id.as_deref(),
+                channel.as_deref(),
+                platform,
+            )?;
+            println!(
+                "{:<26} {:<10} {:<8} {:>7} {:>8} {:>6} {:>6}  status",
+                "release", "channel", "platform", "engine", "rollout", "ok", "fail"
+            );
             for r in &list {
                 print_row(r);
             }
             Ok(())
         }
-        Cmd::Rollout { server, release_id, percent } => {
+        Cmd::Rollout {
+            server,
+            release_id,
+            percent,
+        } => {
             if percent > 100 {
                 bail!("percent must be 0-100");
             }
-            patch(&server, &release_id, ReleasePatch { rollout_percent: Some(percent), disabled: None })
+            patch(
+                &server,
+                &release_id,
+                ReleasePatch {
+                    rollout_percent: Some(percent),
+                    disabled: None,
+                },
+            )
         }
-        Cmd::Disable { server, release_id } => {
-            patch(&server, &release_id, ReleasePatch { rollout_percent: None, disabled: Some(true) })
-        }
-        Cmd::Enable { server, release_id } => {
-            patch(&server, &release_id, ReleasePatch { rollout_percent: None, disabled: Some(false) })
-        }
+        Cmd::Disable { server, release_id } => patch(
+            &server,
+            &release_id,
+            ReleasePatch {
+                rollout_percent: None,
+                disabled: Some(true),
+            },
+        ),
+        Cmd::Enable { server, release_id } => patch(
+            &server,
+            &release_id,
+            ReleasePatch {
+                rollout_percent: None,
+                disabled: Some(false),
+            },
+        ),
     }
 }
 
@@ -150,7 +185,10 @@ fn keygen(key_id: &str, out_dir: &Path) -> Result<()> {
     write_private(&priv_path, &encode_signing_key(&key))?;
     let public = encode_public_key(&key.verifying_key());
     fs::write(&pub_path, format!("{public}\n"))?;
-    println!("private key: {} (keep it out of git; store it as a CI secret)", priv_path.display());
+    println!(
+        "private key: {} (keep it out of git; store it as a CI secret)",
+        priv_path.display()
+    );
     println!("public key:  {}", pub_path.display());
     println!();
     println!("server:  OTA_TRUSTED_KEYS={key_id}={public}");
@@ -162,7 +200,11 @@ fn keygen(key_id: &str, out_dir: &Path) -> Result<()> {
 fn write_private(path: &Path, contents: &str) -> Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
-    let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?;
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
     f.write_all(contents.as_bytes())?;
     Ok(())
 }
@@ -179,8 +221,13 @@ fn release(a: ReleaseArgs) -> Result<()> {
     }
     let (key, key_id) = match (&a.key_file, &a.key_base64) {
         (Some(path), _) => {
-            let k = decode_signing_key(&fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?)?;
-            let id = a.key_id.clone().or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()));
+            let k = decode_signing_key(
+                &fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?,
+            )?;
+            let id = a
+                .key_id
+                .clone()
+                .or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()));
             (k, id)
         }
         (None, Some(b64)) => (decode_signing_key(b64)?, a.key_id.clone()),
@@ -190,7 +237,11 @@ fn release(a: ReleaseArgs) -> Result<()> {
 
     if let Some(cmd) = &a.build {
         eprintln!("building: {cmd}");
-        let status = Command::new("sh").arg("-c").arg(cmd).status().context("running build command")?;
+        let status = Command::new("sh")
+            .arg("-c")
+            .arg(cmd)
+            .status()
+            .context("running build command")?;
         if !status.success() {
             bail!("build command failed with {status}");
         }
@@ -206,8 +257,15 @@ fn release(a: ReleaseArgs) -> Result<()> {
     };
     let (signed, archive) = prepare_release(&spec, &a.dist, &key_id, &key)?;
     eprintln!("packed {} bytes, uploading...", archive.len());
-    let summary = Admin::new(&a.server.server, &a.server.token).publish(&signed, &archive, a.rollout)?;
-    println!("published {} to {}/{} at {}%", summary.manifest.release_id, summary.manifest.channel, summary.manifest.platform, summary.rollout_percent);
+    let summary =
+        Admin::new(&a.server.server, &a.server.token).publish(&signed, &archive, a.rollout)?;
+    println!(
+        "published {} to {}/{} at {}%",
+        summary.manifest.release_id,
+        summary.manifest.channel,
+        summary.manifest.platform,
+        summary.rollout_percent
+    );
     Ok(())
 }
 
