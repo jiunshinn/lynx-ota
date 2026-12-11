@@ -350,10 +350,15 @@ impl OtaClient {
     /// Asks the server for an update and stages it for the next launch.
     /// Blocking: call it off the main thread.
     pub fn check_for_update(&self) -> Result<CheckOutcome> {
-        let reported = {
+        let (reported, bad) = {
             let g = self.lock();
             let st = &g.state;
-            st.pending.clone().or_else(|| st.trial.as_ref().map(|t| t.release_id.clone())).or_else(|| st.current.clone())
+            let reported = st
+                .pending
+                .clone()
+                .or_else(|| st.trial.as_ref().map(|t| t.release_id.clone()))
+                .or_else(|| st.current.clone());
+            (reported, st.bad.join(","))
         };
 
         let mut req = self
@@ -367,6 +372,9 @@ impl OtaClient {
             .query("device_id", &self.cfg.device_id);
         if let Some(r) = &reported {
             req = req.query("current_release", r);
+        }
+        if !bad.is_empty() {
+            req = req.query("skip_releases", &bad);
         }
         let resp: UpdateResponse = req.call().map_err(http_err)?.into_json()?;
 

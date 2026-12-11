@@ -17,9 +17,11 @@ pub(crate) fn select<'a>(
     q: &UpdateQuery,
 ) -> UpdateResponse {
     let current = q.current_release.as_deref();
+    let skipped: Vec<&str> = q.skipped().collect();
     let mut eligible: Vec<_> = releases
         .filter(|(m, _, meta)| {
-            m.app_id == q.app_id
+            !skipped.contains(&m.release_id.as_str())
+                && m.app_id == q.app_id
                 && m.channel == q.channel
                 && m.platform == q.platform
                 && m.native_fingerprint == q.native_fingerprint
@@ -81,6 +83,7 @@ mod tests {
             native_fingerprint: "fp1".into(),
             device_id: "device-1".into(),
             current_release: current.map(Into::into),
+            skip_releases: None,
         }
     }
 
@@ -109,6 +112,18 @@ mod tests {
         rels[0].2.auto_halted = true;
         assert_eq!(picked(&rels, &query(Some("b"))).as_deref(), Some("<embedded>"));
         assert_eq!(picked(&rels, &query(None)), None);
+    }
+
+    #[test]
+    fn kill_switch_falls_back_past_releases_that_failed_on_the_device() {
+        let mut rels = vec![rel("a", 1, "3.0", "fp1"), rel("bad", 2, "3.0", "fp1"), rel("c", 3, "3.0", "fp1")];
+        rels[2].2.disabled = true;
+        let mut q = query(Some("c"));
+        assert_eq!(picked(&rels, &q).as_deref(), Some("bad"));
+        q.skip_releases = Some("x, bad".into());
+        assert_eq!(picked(&rels, &q).as_deref(), Some("a"));
+        rels[0].2.disabled = true;
+        assert_eq!(picked(&rels, &q).as_deref(), Some("<embedded>"));
     }
 
     #[test]

@@ -20,6 +20,10 @@ Ship new Lynx bundles (main bundle, lazy bundles, assets) to installed apps with
 | `native/ios/LynxOtaKit` | `LynxTemplateProvider` and `LynxViewLifecycle` glue (Swift) |
 | `native/android` | `AbsTemplateProvider` and `LynxViewClient` glue (Kotlin) |
 
+## UI frameworks
+
+lynx-ota ships compiled `.lynx.bundle` files and never looks inside them, so it works with any framework that builds to a Lynx bundle. Tested on device with ReactLynx (`@lynx-js/react`) and [Vue Lynx](https://github.com/Huxpro/vue-lynx), published through the same server to the same unchanged host apps.
+
 ## How an update flows
 
 1. `lynx-ota release` runs your Lynx build, packs `dist/` into a deterministic `.tar.gz`, and signs a manifest that holds the archive's SHA-256, the target app, channel, platform, minimum Lynx engine version and native fingerprint.
@@ -156,13 +160,28 @@ cargo test --workspace
 
 `crates/lynx-ota-server/tests/e2e.rs` runs the real server and drives the CLI and client libraries through a full lifecycle: publish, download, trial, confirm, engine-version filtering, crash-loop rollback, auto-halt across devices, kill switch, revert to embedded and restore from disk. It also covers staged rollout distribution, admin auth, and rejection of untrusted signatures and mismatched archives.
 
+## Device testing
+
+Tested on an iOS 26.5 Simulator (iPhone 17) and an Android 17 Emulator (Pixel Fold), with Lynx 4.1.0 and the [official integration demo apps](https://github.com/lynx-family/integrating-lynx-demo-projects):
+
+| Scenario | iOS | Android |
+|---|---|---|
+| Fresh install runs the embedded bundle | pass | pass |
+| Download, trial launch, first screen confirms | pass | pass |
+| Release that throws at render rolls back on the same launch | pass | pass |
+| Release that hangs before first screen rolls back on the 3rd launch | pass | pass |
+| Release needing a newer engine is never offered | pass | pass |
+| Kill switch skips releases that failed on the device and falls back to embedded | pass | pass |
+| Re-enabled release comes back | pass | pass |
+| Vue Lynx bundle | pass | pass |
+
 ## Known limits
 
 - **Single server instance.** Storage is a local directory with an in-memory index. For several instances, move releases to S3 and metadata to Postgres behind the same API.
 - **Reports are unauthenticated.** Anyone who knows a release ID can send fake failure reports and trigger an auto-halt. That only pauses the release (devices fall back), but raise the thresholds or put the reports endpoint behind app attestation if that matters to you.
 - **Full downloads only.** There are no binary diffs yet.
 - **No dashboard.** The CLI covers publishing and rollout control.
-- **The native glue is not tested on devices.** The Swift files type-check against the generated bindings and stub headers copied from the Lynx public headers. The Kotlin files have not been compiled. Lynx callback names come from `LynxViewClient.h` and `LynxViewClient.java` in lynx-family/lynx.
+- **Lynx's own Android libraries are not 16 KB aligned** (Lynx 4.1.0). Android 15+ shows a compatibility dialog until Lynx fixes this. `liblynx_ota_ffi.so` is built 16 KB aligned and `build-android.sh` checks it.
 - **App store rules.** Apple and Google allow downloaded interpreted code that doesn't change the app's main purpose. Keep OTA releases within that.
 
 ## License

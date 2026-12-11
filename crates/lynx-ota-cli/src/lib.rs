@@ -79,8 +79,22 @@ pub fn prepare_release(
     let archive = pack_dir(dist)?;
     let archive_sha256 = sha256_hex(&archive);
     let created_at = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    // Hash the target too, so the same build published to several
+    // platforms or channels at once still gets distinct release IDs.
+    let id_hash = sha256_hex(
+        [
+            spec.app_id.as_str(),
+            spec.channel.as_str(),
+            spec.platform.as_str(),
+            spec.min_engine_version.as_str(),
+            spec.native_fingerprint.as_str(),
+            archive_sha256.as_str(),
+        ]
+        .join("\n")
+        .as_bytes(),
+    );
     let manifest = Manifest {
-        release_id: format!("{created_at}-{}", &archive_sha256[..10]),
+        release_id: format!("{created_at}-{}", &id_hash[..10]),
         app_id: spec.app_id.clone(),
         channel: spec.channel.clone(),
         platform: spec.platform,
@@ -168,6 +182,26 @@ fn api_err(e: ureq::Error) -> anyhow::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_ids_differ_per_target() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("main.lynx.bundle"), "main").unwrap();
+        let key = lynx_ota_protocol::signing::generate_signing_key();
+        let spec = |platform| ReleaseSpec {
+            app_id: "demo".into(),
+            channel: "production".into(),
+            platform,
+            entry: "main.lynx.bundle".into(),
+            min_engine_version: "3.0".into(),
+            native_fingerprint: "fp".into(),
+        };
+        let id = |p| {
+            let (s, _) = prepare_release(&spec(p), dir.path(), "k", &key).unwrap();
+            serde_json::from_str::<Manifest>(&s.payload).unwrap().release_id
+        };
+        assert_ne!(id(Platform::Ios), id(Platform::Android));
+    }
 
     #[test]
     fn packing_is_deterministic() {

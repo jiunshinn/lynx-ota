@@ -14,8 +14,20 @@ rustup target add "${TARGETS[@]}" >/dev/null
 rm -rf "$OUT" && mkdir -p "$OUT/jniLibs" "$OUT/kotlin"
 ndk_args=()
 for abi in "${ABIS[@]}"; do ndk_args+=(-t "$abi"); done
+# 16 KB page alignment: required by Google Play for Android 15+ devices.
+# (NDK r28+ does this by default; r27 and older need the flag.)
+RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384" \
 cargo ndk "${ndk_args[@]}" --platform "${ANDROID_MIN_SDK:-21}" -o "$OUT/jniLibs" \
   build -p lynx-ota-ffi --lib --profile "$PROFILE"
+
+# Fail the build rather than ship a library Android 15+ flags.
+READELF=$(find "${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}" -name llvm-readelf 2>/dev/null | head -1)
+if [ -n "$READELF" ]; then
+  for so in "$OUT"/jniLibs/{arm64-v8a,x86_64}/liblynx_ota_ffi.so; do
+    "$READELF" -lW "$so" | awk '$1=="LOAD" && $NF!="0x4000" && $NF!="0x10000" {bad=1} END {exit bad}' \
+      || { echo "error: $so is not 16 KB aligned" >&2; exit 1; }
+  done
+fi
 
 cargo build -p lynx-ota-ffi --lib
 lib=target/debug/liblynx_ota_ffi.so

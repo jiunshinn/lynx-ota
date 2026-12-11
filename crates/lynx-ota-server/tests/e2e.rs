@@ -137,8 +137,8 @@ fn full_release_lifecycle() {
     let c = OtaClient::new(cfg.clone()).unwrap();
     assert_eq!(read(&c.begin_launch().unwrap().entry_path), "v1");
     wait_for(|| env.failures(&v2) == 1);
-    // The server still offers v2, but this device won't take it again.
-    assert_eq!(c.check_for_update().unwrap(), CheckOutcome::SkippedBadRelease { release_id: v2.clone() });
+    // The device tells the server v2 failed here, so it isn't offered again.
+    assert_eq!(c.check_for_update().unwrap(), CheckOutcome::UpToDate);
 
     // A second device fails to load v2 too, which crosses the auto-halt
     // threshold (2 failures, 50%).
@@ -152,7 +152,9 @@ fn full_release_lifecycle() {
     wait_for(|| env.admin.list(None, None, None).unwrap().iter().any(|r| r.manifest.release_id == v2 && r.auto_halted));
     assert_eq!(c.check_for_update().unwrap(), CheckOutcome::UpToDate, "halted v2 is no longer offered");
 
-    // Kill switch on v1: nothing else is eligible, so revert to embedded.
+    // Kill switch on v1. v2 is re-enabled on the server, but it failed on
+    // this device, so the device reverts to embedded instead of taking it.
+    env.admin.patch(&v2, &ReleasePatch { disabled: Some(false), ..Default::default() }).unwrap();
     env.admin.patch(&v1, &ReleasePatch { disabled: Some(true), ..Default::default() }).unwrap();
     assert_eq!(c.check_for_update().unwrap(), CheckOutcome::RevertScheduled);
     drop(c);

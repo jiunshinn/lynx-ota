@@ -27,6 +27,16 @@ pub struct UpdateQuery {
     /// bundle embedded in the app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_release: Option<String>,
+    /// Comma-separated releases that already failed on this device. The
+    /// server never offers them, so a kill switch can fall back past them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_releases: Option<String>,
+}
+
+impl UpdateQuery {
+    pub fn skipped(&self) -> impl Iterator<Item = &str> {
+        self.skip_releases.as_deref().unwrap_or("").split(',').map(str::trim).filter(|s| !s.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
